@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Conceitos de análise de dados</title>
+<title>INSE × IDEB: regressão linear e K-means</title>
 <style>
   :root{
     --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
@@ -87,7 +87,7 @@
 <body>
 
 <header>
-  <h1>Conceitos de análise de dados</h1>
+  <h1>INSE × IDEB · regressão linear e K-means</h1>
   <nav id="tabs">
     <button data-t="reg" class="on"><span>1</span>Regressão linear</button>
     <button data-t="kmeans"><span>2</span>K-means</button>
@@ -101,12 +101,12 @@
   <div class="plotcard">
     <svg class="plot clickable" id="g-svg"></svg>
     <div class="controls">
-      <label class="slider">Inclinação <input type="range" id="g-b" min="-0.5" max="1.5" step="0.01" value="0"></label>
+      <label class="slider">Inclinação <input type="range" id="g-b" min="-1" max="3" step="0.01" value="0"></label>
       <label class="slider">Altura <input type="range" id="g-h" min="-3" max="3" step="0.02" value="0"></label>
       <button class="btn primary" id="g-best">Melhor reta</button>
       <label class="check"><input type="checkbox" id="g-res" checked> Resíduos</label>
     </div>
-    <p class="note">Dados fictícios · cada ponto é um aluno</p>
+    <p class="note">Dados fictícios · cada ponto é um município</p>
   </div>
   <aside class="side">
     <h2>Regressão linear</h2>
@@ -116,10 +116,10 @@
       <div class="stat"><small>Soma dos resíduos²</small><b id="g-ssr">—</b><em id="g-min">—</em></div>
     </div>
     <ul class="points">
-      <li><b>Reta</b> que prevê a nota a partir das horas.</li>
-      <li><b>Inclinação:</b> quanto a nota sobe por hora.</li>
-      <li><b>Resíduo:</b> nota real − nota prevista.</li>
-      <li><b>Melhor reta:</b> menor soma dos resíduos².</li>
+      <li><b>Reta:</b> IDEB esperado para cada nível socioeconômico (INSE).</li>
+      <li><b>Inclinação:</b> quanto o IDEB sobe a cada 1 ponto de INSE.</li>
+      <li><b>Resíduo:</b> IDEB observado − IDEB esperado. Positivo = acima do esperado para o contexto.</li>
+      <li><b>Melhor reta:</b> menor soma dos resíduos² (mínimos quadrados).</li>
       <li>Mostra associação, não causa.</li>
     </ul>
   </aside>
@@ -139,7 +139,7 @@
       <button class="btn" id="k-run">Rodar até o fim</button>
     </div>
     <p class="status" id="k-status">—</p>
-    <p class="note">Dados fictícios · cada ponto é um aluno · símbolo grande = centróide</p>
+    <p class="note">Dados fictícios · cada ponto é um município · símbolo grande = centróide</p>
   </div>
   <aside class="side">
     <h2>K-means</h2>
@@ -149,11 +149,11 @@
       <div class="stat"><small>Silhueta</small><b id="k-si">—</b></div>
     </div>
     <ul class="points">
-      <li>Divide os pontos em <b>k grupos</b> (k escolhido por nós).</li>
+      <li>Divide os municípios em <b>k grupos</b> parecidos em INSE e IDEB (k escolhido por nós).</li>
       <li>Sorteia centróides → liga cada ponto ao mais próximo → move o centróide para a média → repete até estabilizar.</li>
       <li><b>Inércia:</b> quão compactos são os grupos (menor = melhor).</li>
       <li><b>Silhueta:</b> quão separados são os grupos (perto de 1 = melhor).</li>
-      <li>Sempre cria k grupos, mesmo sem grupos reais.</li>
+      <li>Sempre cria k grupos, mesmo sem grupos reais. Nos dados do TG, o caso real parece o <b>Contínuo</b>.</li>
     </ul>
     <button class="btn" id="k-test">Testar k de 2 a 6</button>
     <div id="k-table"></div>
@@ -202,13 +202,13 @@ function linreg(x, y) {
   const b = sxy / sxx; return { a: my - b * mx, b, mx, my };
 }
 
-/* dados fictícios: horas de estudo × nota */
+/* dados fictícios: INSE × IDEB por município */
 function genCorr(n, rho, seed) {
   const R = rng(seed), pts = [];
   for (let i = 0; i < n; i++) {
     const zx = gauss(R), e = gauss(R);
     const zy = rho * zx + Math.sqrt(Math.max(0, 1 - rho * rho)) * e;
-    pts.push({ x: clamp(5 + 1.8 * zx, 0.3, 9.7), y: clamp(6 + 1.6 * zy, 0.3, 10) });
+    pts.push({ x: clamp(4.9 + 0.5 * zx, 3.6, 6.4), y: clamp(5.6 + 1.1 * zy, 1.5, 10) });
   }
   return pts;
 }
@@ -275,7 +275,7 @@ class Plot {
     return el('line', Object.assign({ x1: this.sx(x0), y1: this.sy(y0), x2: this.sx(x1), y2: this.sy(y1) }, attrs), g || this.gLines);
   }
 }
-const AX = { x0: 0, x1: 10, dx: 2, y0: 0, y1: 10, dy: 2, xl: 'Horas de estudo por semana', yl: 'Nota na prova' };
+const AX = { x0: 3.5, x1: 6.5, dx: 0.5, y0: 0, y1: 10, dy: 2, xl: 'INSE (nível socioeconômico)', yl: 'IDEB' };
 
 function seg(id, onChange) {
   const box = $(id);
@@ -292,8 +292,8 @@ const gPlot = new Plot($('#g-svg')); gPlot.scale(AX);
 const gData = (() => {
   const R = rng(11), pts = [];
   for (let i = 0; i < 60; i++) {
-    const x = clamp(5 + 2 * gauss(R), 0.5, 9.5);
-    pts.push({ x, y: clamp(2.2 + 0.65 * x + 1.0 * gauss(R), 0.3, 10) });
+    const x = clamp(4.9 + 0.5 * gauss(R), 3.7, 6.3);
+    pts.push({ x, y: clamp(0.5 + 1.05 * x + 0.75 * gauss(R), 1.5, 10) });
   }
   return pts;
 })();
@@ -311,16 +311,16 @@ function renderG() {
   gPlot.line(AX.x0, gLine(AX.x0), AX.x1, gLine(AX.x1), { class: 'rline' });
   gPlot.points(gData.map((p, i) => ({ x: p.x, y: p.y, r: i === G.sel ? 7.5 : 6, cls: i === G.sel ? 'sel' : '' })));
   const a = gFit.my + G.h - G.b * gFit.mx;
-  $('#g-eq').innerHTML = `Nota esperada = <b>${fmt(a)}</b> ${G.b < 0 ? '−' : '+'} <b>${fmt(Math.abs(G.b))}</b> × horas`;
+  $('#g-eq').innerHTML = `IDEB esperado = <b>${fmt(a)}</b> ${G.b < 0 ? '−' : '+'} <b>${fmt(Math.abs(G.b))}</b> × INSE`;
   $('#g-ssr').textContent = fmt(ssr, 1);
   $('#g-min').textContent = Math.abs(ssr - gMin) < 0.05 ? 'mínimo possível ✓' : 'mínimo possível: ' + fmt(gMin, 1);
   const card = $('#g-card');
-  if (G.sel == null) { card.innerHTML = '<span style="color:var(--muted)">Clique em um ponto</span>'; return; }
+  if (G.sel == null) { card.innerHTML = '<span style="color:var(--muted)">Clique em um município</span>'; return; }
   const p = gData[G.sel], exp = gLine(p.x), res = p.y - exp;
-  card.innerHTML = `<div class="name">Aluno</div>
-    <div class="row"><span>Horas de estudo</span><span>${fmt(p.x, 1)}</span></div>
-    <div class="row"><span>Nota obtida</span><span>${fmt(p.y, 1)}</span></div>
-    <div class="row"><span>Nota esperada (na reta)</span><span>${fmt(exp, 1)}</span></div>
+  card.innerHTML = `<div class="name">Município fictício</div>
+    <div class="row"><span>INSE</span><span>${fmt(p.x, 2)}</span></div>
+    <div class="row"><span>IDEB observado</span><span>${fmt(p.y, 1)}</span></div>
+    <div class="row"><span>IDEB esperado (na reta)</span><span>${fmt(exp, 2)}</span></div>
     <div class="row"><span>Resíduo</span><b class="${res >= 0 ? 'pos' : 'neg'}">${fmtS(res, 1)}</b></div>`;
 }
 $('#g-b').addEventListener('input', e => { G.b = +e.target.value; renderG(); });
@@ -372,8 +372,8 @@ function kData() {
   if (K.mode === 'cont') pts = genCorr(150, 0.6, 21);
   else {
     const R = rng(33); pts = [];
-    [[2.2, 3.8], [5.2, 8.0], [7.8, 5.0]].forEach(c => {
-      for (let i = 0; i < 50; i++) pts.push({ x: clamp(c[0] + 0.75 * gauss(R), 0.2, 9.8), y: clamp(c[1] + 0.75 * gauss(R), 0.2, 9.9) });
+    [[4.2, 3.8], [5.0, 7.6], [5.9, 5.4]].forEach(c => {
+      for (let i = 0; i < 50; i++) pts.push({ x: clamp(c[0] + 0.17 * gauss(R), 3.55, 6.45), y: clamp(c[1] + 0.55 * gauss(R), 0.3, 9.9) });
     });
   }
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y), mx = mean(xs), my = mean(ys);
