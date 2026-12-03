@@ -130,10 +130,6 @@
   <div class="plotcard">
     <svg class="plot" id="k-svg"></svg>
     <div class="controls">
-      <div class="seg" id="k-mode"><button data-v="blob" class="on">Grupos separados</button><button data-v="cont">Contínuo</button></div>
-      <div class="seg" id="k-k"><button data-v="2">k = 2</button><button data-v="3" class="on">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
-    </div>
-    <div class="controls">
       <button class="btn" id="k-init">Sortear centróides</button>
       <button class="btn primary" id="k-step">Próximo passo</button>
       <button class="btn" id="k-run">Rodar até o fim</button>
@@ -149,14 +145,12 @@
       <div class="stat"><small>Silhueta</small><b id="k-si">—</b></div>
     </div>
     <ul class="points">
-      <li>Divide os municípios em <b>k grupos</b> parecidos em INSE e IDEB (k escolhido por nós).</li>
+      <li>Divide os municípios em <b>2 grupos</b> parecidos em INSE e IDEB.</li>
       <li>Sorteia centróides → liga cada ponto ao mais próximo → move o centróide para a média → repete até estabilizar.</li>
       <li><b>Inércia:</b> quão compactos são os grupos (menor = melhor).</li>
       <li><b>Silhueta:</b> quão separados são os grupos (perto de 1 = melhor).</li>
-      <li>Sempre cria k grupos, mesmo sem grupos reais. Nos dados do TG, o caso real parece o <b>Contínuo</b>.</li>
+      <li>Sempre cria os grupos pedidos, mesmo quando os dados não têm grupos reais.</li>
     </ul>
-    <button class="btn" id="k-test">Testar k de 2 a 6</button>
-    <div id="k-table"></div>
   </aside>
 </section>
 
@@ -343,7 +337,7 @@ renderG();
 
 /* ================= K-MEANS ================= */
 const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9'];
-const K = { mode: 'blob', k: 3, R: rng(99), pts: [], z: [], cents: [], assign: null, iter: 0, phase: 'init', moved: 0, timer: null, st: null };
+const K = { k: 2, R: rng(99), pts: [], z: [], cents: [], assign: null, iter: 0, phase: 'init', moved: 0, timer: null, st: null };
 const kPlot = new Plot($('#k-svg')); kPlot.scale(AX);
 const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
 const nearest = (p, c) => { let bi = 0, bd = Infinity; c.forEach((q, i) => { const d = d2(p, q); if (d < bd) { bd = d; bi = i; } }); return bi; };
@@ -368,19 +362,11 @@ function silhouette(z, a, k) {
 function pickInit(z, k, R) { const s = new Set(); while (s.size < k) s.add(Math.floor(R() * z.length)); return [...s].map(i => z[i].slice()); }
 
 function kData() {
-  let pts;
-  if (K.mode === 'cont') pts = genCorr(150, 0.6, 21);
-  else {
-    const R = rng(33); pts = [];
-    [[4.2, 3.8], [5.0, 7.6], [5.9, 5.4]].forEach(c => {
-      for (let i = 0; i < 50; i++) pts.push({ x: clamp(c[0] + 0.17 * gauss(R), 3.55, 6.45), y: clamp(c[1] + 0.55 * gauss(R), 0.3, 9.9) });
-    });
-  }
+  const pts = genCorr(150, 0.6, 21);
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y), mx = mean(xs), my = mean(ys);
   const sx = Math.sqrt(mean(xs.map(v => (v - mx) ** 2))), sy = Math.sqrt(mean(ys.map(v => (v - my) ** 2)));
   K.pts = pts; K.st = { mx, my, sx, sy };
   K.z = pts.map(p => [(p.x - mx) / sx, (p.y - my) / sy]);
-  $('#k-table').innerHTML = '';
 }
 const kRaw = c => ({ x: K.st.mx + c[0] * K.st.sx, y: K.st.my + c[1] * K.st.sy });
 
@@ -432,35 +418,12 @@ function renderK() {
   $('#k-step').disabled = K.phase === 'done';
   $('#k-run').disabled = K.phase === 'done';
 }
-seg('#k-mode', v => { K.mode = v; kData(); kInit(); });
-seg('#k-k', v => { K.k = +v; kInit(); });
 $('#k-init').addEventListener('click', kInit);
 $('#k-step').addEventListener('click', () => { stopRun(); kStep(); });
 $('#k-run').addEventListener('click', () => {
   if (K.timer) { stopRun(); return; }
   $('#k-run').textContent = 'Pausar';
   K.timer = setInterval(() => { kStep(); if (K.phase === 'done') stopRun(); }, 450);
-});
-$('#k-test').addEventListener('click', () => {
-  const R = rng(7), rows = [];
-  for (let k = 2; k <= 6; k++) {
-    let best = null;
-    for (let t = 0; t < 10; t++) {
-      let c = pickInit(K.z, k, R), a = null;
-      for (let it = 0; it < 100; it++) {
-        const na = K.z.map(p => nearest(p, c));
-        if (a && na.every((v, i) => v === a[i])) break;
-        a = na; c = centroidsOf(K.z, a, k, c);
-      }
-      const ine = inertia(K.z, a, c);
-      if (!best || ine < best.ine) best = { a, ine };
-    }
-    rows.push({ k, ine: best.ine, sil: silhouette(K.z, best.a, k) });
-  }
-  const top = rows.reduce((m, r) => r.sil > m.sil ? r : m);
-  $('#k-table').innerHTML = `<table class="mini"><tr><th>k</th><th>Inércia</th><th>Silhueta</th></tr>${
-    rows.map(r => `<tr class="${r === top ? 'best' : ''}"><td>${r.k}</td><td>${fmt(r.ine, 1)}</td><td>${fmt(r.sil)}</td></tr>`).join('')
-  }</table>`;
 });
 kData(); kInit();
 
